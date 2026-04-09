@@ -1,23 +1,28 @@
 {
     "currentLevel": 1,
     "level1": {
-        "last_score": 500,
-        "highest_score": 500
+        "last_score": 0,
+        "highest_score": 0,
+        "stars": 0
     },
     "level2": {
-        "last_score": 750,
-        "highest_score": 750
+        "last_score": 0,
+        "highest_score": 0,
+        "stars": 0
     },
     "level3": {
-        "last_score": 750,
-        "highest_score": 750
+        "last_score": 0,
+        "highest_score": 0,
+        "stars": 0
     },
     "level4": {
-        "last_score": 900,
-        "highest_score": 900
+        "last_score": 0,
+        "highest_score": 0,
+        "stars": 0
     },
     "level5": {
-        "last_score": 550,
-        "highest_score": 550
+        "last_score": 0,
+        "highest_score": 0,
+        "stars": 0
     }
 }

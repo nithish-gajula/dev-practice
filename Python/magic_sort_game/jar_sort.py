@@ -26,6 +26,7 @@ def getCurrentLevel() -> dict:
             return lvl_dict
         except IndexError:
             print(" 🥳  Congratulations, Game completed!  🥳 ")
+            showStats()
             return None
         
     
@@ -38,6 +39,23 @@ def increaseLevel():
         json.dump(data, f, indent=4)
         f.truncate()
 
+def resetGame():
+    with open('database.json', 'r+') as f:
+        data = json.load(f)
+        data["currentLevel"] = 1
+
+        levels_list = levels.levels
+        for lvl in levels_list:
+            code = lvl['code']
+            data[code]['last_score'] = 0
+            data[code]['highest_score'] = 0
+            data[code]['stars'] = 0
+
+        f.seek(0) 
+        json.dump(data, f, indent=4)
+        f.truncate()
+
+        print("Game Reset Successful!")
 
 def buildLevel(lvl) -> bool:
     jar_size = len(lvl[0]) 
@@ -160,27 +178,63 @@ def showResult(feedback, msg):
 def showJar(jar, jar_count):
     print(f"jar {jar_count}: [ {' '.join(jar)} ]")
 
+def showJars(level):
+    jar_size = len(level[0])
+    num_of_jars = len(level)
+    count = 0
+    print()
+    for i in range(jar_size + 2):
+        for j in range(num_of_jars):
+            if(i == jar_size):
+                print(f"\t ---- ",end='')
+            elif(i == jar_size+1):
+                print(f"\t   {count}  ",end='')
+                count += 1
+            else:
+                print(f"\t| {level[j][i]} |",end='')
+        print()
+
 
 def showLevelState(level):
     print("========== Level State =========")
-    jar_count = 0
-    for jar in level:
-        showJar(jar, jar_count)
-        jar_count += 1
+    showJars(level)
     print("================================")
 
+def showStats():
+    levels_list = levels.levels
+    with open('database.json', 'r') as f:
+        data = json.load(f)
+        
+        print(f"{'Levels':<10} | {'Last Score':^12} | {'High Score':^12} | {'Stars':^8}")
+        print("" + "-" * 50)
+        
+        for lvl in levels_list:
+            code = lvl['code']
+            lScore = data[code]['last_score']
+            hScore = data[code]['highest_score']
+            stars = data[code]['stars']
+            star_symbol = "⭐"
+            
+            if hScore == 0:
+                break
+                
+            print(f"{code:<10} | {lScore:^12} | {hScore:^12} | {star_symbol*stars:^5}")
 
 def calculateStats(moves, activeLevel, activeLevelCode):
     level_score = 0
     moves_score = (activeLevel['max_moves'] - moves) * 100
     sorted_colors_score = activeLevel['colors'] * 50
+    stars_gained = 0
 
     if moves <= activeLevel['best_moves'] + 1:
         print("🥇: ⭐⭐⭐ Excellent!")
+        stars_gained = 3
     elif moves <= (activeLevel['best_moves'] + activeLevel['max_moves']) // 2:
         print("🥈: ⭐⭐ Great!")
+        stars_gained = 2
     else:
         print("🥉: ⭐ Good")
+        stars_gained = 1
 
     print("🔄 moves_score :", moves_score)
     print("🎨 colors_score:", sorted_colors_score)
@@ -193,6 +247,9 @@ def calculateStats(moves, activeLevel, activeLevelCode):
             data[activeLevelCode]["highest_score"] = level_score
             data[activeLevelCode]["last_score"] = level_score
             
+            if data[activeLevelCode]["stars"] < stars_gained:
+                data[activeLevelCode]["stars"] = stars_gained
+            
             f.seek(0) 
             json.dump(data, f, indent=4)
             f.truncate()
@@ -200,6 +257,8 @@ def calculateStats(moves, activeLevel, activeLevelCode):
             return (level_score, True)
         else:
             data[activeLevelCode]["last_score"] = level_score
+            if data[activeLevelCode]["stars"] < stars_gained:
+                data[activeLevelCode]["stars"] = stars_gained
             
             f.seek(0) 
             json.dump(data, f, indent=4)
@@ -209,7 +268,6 @@ def calculateStats(moves, activeLevel, activeLevelCode):
     
 
 def main():
-    currentLevelNum = -1
     activeLevel = getCurrentLevel()
     if(activeLevel==None):
         sys.exit()
@@ -217,7 +275,6 @@ def main():
     activeLevelCode = activeLevel['code']
     JAR_CAPACITY = len(activeLevelJars[0])
     NUMBER_OF_JARS = len(activeLevelJars)
-    num_of_colors = 0
 
     level_validation = buildLevel(activeLevelJars)
     if(not level_validation):
@@ -231,12 +288,14 @@ def main():
             return False
 
         print(f"♟️   Moves: {num_of_pours}/{max_moves}")
-        src = int(input(f"enter source jar number from 0-{NUMBER_OF_JARS-1}: "))
+        # src = int(input(f"enter source jar number from 0-{NUMBER_OF_JARS-1}: "))
+        src = int(input(f"✊  Source (0-{NUMBER_OF_JARS-1}): "))
         if(not (src>=0 and src<NUMBER_OF_JARS)):
             showResult(WARN, "Wrong Source Input, Exiting...")
             break
 
-        dst = int(input(f"enter destination jar number from 0-{NUMBER_OF_JARS-1}: "))
+        # dst = int(input(f"enter destination jar number from 0-{NUMBER_OF_JARS-1}: "))
+        dst = int(input(f"🫳   Destination (0-{NUMBER_OF_JARS-1}): "))
         if(not (dst>=0 and dst<NUMBER_OF_JARS)):
             showResult(WARN, "Wrong Destination Input, Exiting...")
             break
@@ -277,6 +336,8 @@ def userChoice() -> int:
     print("========== Options =========")
     print("0. Exit Game")
     print("1. Play")
+    print("2. Reset Game")
+    print("3. Statistics")
     userChoice = int(input(f"Enter your choice: "))
     print("================================")
     return userChoice
@@ -293,5 +354,10 @@ if __name__ == "__main__":
                 sys.exit()
             case 1:
                 main()
+            case 2:
+                resetGame()
+                sys.exit()
+            case 3:
+                showStats()
             case _:
                 print("❓ Unknown command.")
