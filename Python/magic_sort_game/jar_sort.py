@@ -1,7 +1,6 @@
 import json
 import levels
 import sys
-import os
 import time
 
 
@@ -9,27 +8,22 @@ SUCCESS = 3
 INFO = 2
 WARN = 1
 ERR  = 0
+EMPTY = "  "
+ENABLE_LOGS = False
 
+def showLog(msg):
+    if(ENABLE_LOGS):
+        print(f"LOG >> {msg}")
 
-def restart_game():
-    print("🔄 Restarting game...")
-    os.execv(sys.executable, ['python3'] + sys.argv)
-
-
-def getCurrentLevel() -> dict:
+def getCurrentLevelDict() -> dict:
     with open('database.json', 'r') as f:
         data = json.load(f)
         currentLevel = data["currentLevel"]
-        global currentLevelNum
-        currentLevelNum = data["currentLevel"]
         try:
             lvl_dict = levels.levels[currentLevel-1]
-            return lvl_dict
+            return (lvl_dict, currentLevel)
         except IndexError:
-            print(" 🥳  Congratulations, Game completed!  🥳 ")
-            showStats()
-            return None
-        
+            return (None, currentLevel)
     
 def increaseLevel():
     with open('database.json', 'r+') as f:
@@ -43,8 +37,14 @@ def increaseLevel():
 def resetGame():
     with open('database.json', 'r+') as f:
         data = json.load(f)
+
+        print("🎚️  Resetting Levels...")
+        time.sleep(0.3)
         data["currentLevel"] = 1
 
+
+        print("💿 Formatting Statistics...")
+        time.sleep(0.7)
         levels_list = levels.levels
         for lvl in levels_list:
             code = lvl['code']
@@ -57,9 +57,9 @@ def resetGame():
         json.dump(data, f, indent=4)
         f.truncate()
 
-        print("Game Reset Successful!")
+        print("🎲 Game Reset Successful!")
 
-def buildLevel(lvl) -> bool:
+def buildLevel(lvl, lvlNum) -> bool:
     jar_size = len(lvl[0]) 
     colors_dict = {}
     for jar in lvl:
@@ -68,18 +68,16 @@ def buildLevel(lvl) -> bool:
             return False
 
         for color in jar:
-            if color != "  ":
+            if color != EMPTY:
                 if color in colors_dict:
                     colors_dict[color] += 1
                 else:
                     colors_dict[color] = 1
     all_colors_equal = len(set(colors_dict.values())) <= 1
-    global num_of_colors
-    num_of_colors = len(list(colors_dict.keys()))
     if(all_colors_equal):
-        showResult(SUCCESS, f"⚙️  Build successful : Level {currentLevelNum}")
+        showResult(SUCCESS, f"⚙️  Build successful : Level {lvlNum}")
     else:
-        showResult(ERR, "⚙️  Build failure: Uneven jar size found!")
+        showResult(ERR, "⚙️  Build failure: Colors are unevenly distributed!")
     return all_colors_equal
 
 
@@ -93,7 +91,10 @@ def validateSingleJar(jar):
 
 def validateLevel(level):
     for jar in level:
-        base = jar[0]
+        if isJarEmpty(jar, len(jar)):
+            continue
+
+        base = get_top_color(jar, len(jar))
         for color in jar:
             if color != base:
                 return False
@@ -102,67 +103,106 @@ def validateLevel(level):
 
 def isJarEmpty(jar, jar_capacity):
     for i in range(jar_capacity):
-        if jar[i] != "  ":
+        if jar[i] != EMPTY:
             return False
     return True
 
 
 def isJarFull(jar, jar_capacity):
     for i in range(jar_capacity):
-        if jar[i] == "  ":
+        if jar[i] == EMPTY:
             return False
     return True
 
 
-def pourSingleSlot(src, dst, jar_capacity) -> bool:
+def get_top_index(jar, jar_capacity):
+    for i in range(jar_capacity):
+        if jar[i] != EMPTY:
+            showLog(f"f: get_top_index | i = {i} | returning jar[i] = {jar[i]}")
+            return i
+    showLog(f"f: get_top_index | returning -1")
+    return -1
 
-    if(isJarEmpty(src, jar_capacity)):
+
+def get_top_color(jar, jar_capacity):
+    idx = get_top_index(jar, jar_capacity)
+    return jar[idx] if idx != -1 else None
+
+
+def get_insert_index(jar, jar_capacity):
+    for i in range(jar_capacity - 1, -1, -1):
+        if jar[i] == EMPTY:
+            showLog(f"f: get_insert_index | i = {i} | returning jar[i] = {jar[i]}")
+            return i
+    showLog(f"f: get_insert_index | returning -1")
+    return -1
+
+def can_pour(src, dst, jar_capacity):
+    if isJarEmpty(src, jar_capacity):
         showResult(WARN, "Source Jar is empty, Cannot pour")
         return False
 
-    pouring_color = -1
-    for i in range(jar_capacity):
-        if src[i] != "  ":
-            pouring_color = src[i]
-            showResult(INFO, f"🫗  Pouring Color {pouring_color}...")
-            if(isJarFull(dst, jar_capacity)):
-                showResult(INFO, "Destination Jar is full, Cannot pour")
-                return False
-            elif(isJarEmpty(dst, jar_capacity)):
-                showResult(SUCCESS, f"🫗  Color {src[i]} Poured...")
-                dst[jar_capacity-1] = src[i]
-                src[i] = "  "
-                return True
-            else:
-                dstLastColor = -1
-                for j in range(jar_capacity-1,-1,-1):
-                    if dst[j] != "  ":
-                        dstLastColor = dst[j]
-                    else:
-                        if dstLastColor == src[i]:
-                            showResult(SUCCESS, f"🫗 Color {src[i]} Poured...")
-                            dst[j] = src[i]
-                            src[i] = "  "
-                            return True
-                        else:
-                            showResult(INFO, "Not a matching color, Cannot pour")
-                            return False
-            return False
+    if isJarFull(dst, jar_capacity):
+        showResult(INFO, "Destination Jar is full, Cannot pour")
+        return False
+
+    src_color = get_top_color(src, jar_capacity)
+    dst_color = get_top_color(dst, jar_capacity)
+
+    showLog(f"f: can_pour | src_color = {src_color}")
+    showLog(f"f: can_pour | dst_color = {dst_color}")
+
+    # if destination empty → always allowed
+    if dst_color is None:
+        return True
+
+    if src_color != dst_color:
+        showResult(INFO, "Not a matching color, Cannot pour")
+        return False
+
+    return True
+
+def perform_pour(src, dst, jar_capacity):
+    src_idx = get_top_index(src, jar_capacity)
+    dst_idx = get_insert_index(dst, jar_capacity)
+
+    color = src[src_idx]
+
+    dst[dst_idx] = color
+    src[src_idx] = EMPTY
+
+    showResult(SUCCESS, f"🫗 Color {color} Poured...")
 
 
-def consecutiveColorRange(jar, jar_capacity) -> int:
+def pourSingleSlot(src, dst, jar_capacity) -> bool:
+    src_color = get_top_color(src, jar_capacity)
+
+    if src_color is None:
+        showResult(WARN, "Source Jar is empty, Cannot pour")
+        return False
+
+    showResult(INFO, f"🫗 Pouring Color {src_color}...")
+
+    if not can_pour(src, dst, jar_capacity):
+        return False
+
+    perform_pour(src, dst, jar_capacity)
+    return True
+
+def consecutiveColorRange(jar, jar_capacity):
+    top_idx = get_top_index(jar, jar_capacity)
+    if top_idx == -1:
+        return 0
+
+    color = jar[top_idx]
     count = 0
-    pourable_color = -1
-    for i in range(jar_capacity):
-        if(jar[i] != "  " and pourable_color == -1):
-            pourable_color = jar[i]
-    
-        if(jar[i] == pourable_color):
+
+    for i in range(top_idx, jar_capacity):
+        if jar[i] == color:
             count += 1
-        elif(count>0):
+        else:
             break
     return count
-
 
 def showResult(feedback, msg):
     print("-----------------------------------------")
@@ -209,6 +249,9 @@ def showStats():
     with open('database.json', 'r') as f:
         data = json.load(f)
         
+        print("📠 Fetching Data...")
+        time.sleep(0.8)
+        
         print(f"{'Levels':<10} | {'Score (last)':^12} | {'High Score':^12} | {'Time (last)':^12} | {'Stars (best)':^12}")
         print("-" * 65)
         
@@ -220,25 +263,26 @@ def showStats():
             time_taken = data[code]['time_taken']
             star_symbol = "⭐"
             
+            # if high score of any level found as 0, then all the higher levels considered as not yet played, So no stats for them
             if hScore == 0:
-                break
+                return
                 
             print(f"{code:<10} | {lScore:^12} | {hScore:^12} | {time_taken:^12} | {star_symbol*stars:^8}")
 
 
 def calculateTime(start, end) -> tuple:
     time_taken = round(end - start, 2)
-    
     mins, secs = divmod(int(time_taken), 60)
-    
     return time_taken, f"{mins}m {secs}s"
 
 def calculateStats(moves, activeLevel, activeLevelCode, time_taken, time_string):
     level_score = 0
     moves_score = (activeLevel['max_moves'] - moves) * 100
     sorted_colors_score = activeLevel['colors'] * 50
+    optimal_time = activeLevel['optimal_time']
+    time_penality = int(time_taken * 0.3)
     stars_gained = 0
-    time_taken = time_taken * 2.5
+    
 
     if moves <= activeLevel['best_moves'] + 1:
         print("🥇 ⭐⭐⭐ Excellent!")
@@ -251,9 +295,16 @@ def calculateStats(moves, activeLevel, activeLevelCode, time_taken, time_string)
         stars_gained = 1
 
     print("⏳ Time taken  :", time_string)
-    print("🔄 moves_score :", moves_score)
-    print("🎨 colors_score:", sorted_colors_score)
-    level_score = (moves_score + sorted_colors_score) - time_taken
+    print("🔄 Moves score :", moves_score)
+    print("🎨 Colors score:", sorted_colors_score)
+
+    if(time_taken > optimal_time):
+        print(f"🎨 Time penalty: -{time_penality}")
+    else:
+        time_penality = 0
+        print(f"💀 Time penalty: {time_penality}")
+
+    level_score = (moves_score + sorted_colors_score) - time_penality    
     level_score = int(level_score)
     if(level_score < 100):
         level_score = 100
@@ -286,9 +337,14 @@ def calculateStats(moves, activeLevel, activeLevelCode, time_taken, time_string)
 
     return (level_score, False)
     
+def safe_int_input(prompt):
+    try:
+        return int(input(prompt))
+    except ValueError:
+        return None
 
 def main(start_time):
-    activeLevel = getCurrentLevel()
+    activeLevel, currentLevelNum = getCurrentLevelDict()
     if(activeLevel==None):
         sys.exit()
     activeLevelJars = activeLevel['jars']
@@ -296,39 +352,50 @@ def main(start_time):
     JAR_CAPACITY = len(activeLevelJars[0])
     NUMBER_OF_JARS = len(activeLevelJars)
 
-    level_validation = buildLevel(activeLevelJars)
+    level_validation = buildLevel(activeLevelJars, currentLevelNum)
     if(not level_validation):
-        return False
+        return
     showLevelState(activeLevelJars, start_time, time.time())
     num_of_pours = 0
     max_moves = activeLevel['max_moves']
     while(1):
         if(num_of_pours >= max_moves):
             showResult(ERR, "Out of moves, Try again!")
-            return False
+            return
 
         print(f"♟️   Moves: {num_of_pours}/{max_moves}")
-        src = int(input(f"✊  Source (0-{NUMBER_OF_JARS-1}): "))
-        if(not (src>=0 and src<NUMBER_OF_JARS)):
-            showResult(WARN, "Wrong Source Input, Exiting...")
-            break
 
-        dst = int(input(f"🫳   Destination (0-{NUMBER_OF_JARS-1}): "))
+        src = safe_int_input(f"✊  Source (0-{NUMBER_OF_JARS-1}): ")
+        if src is None:
+            showResult(WARN, "Invalid source format, Try again!")
+            continue
+        if(not (src>=0 and src<NUMBER_OF_JARS)):
+            showResult(WARN, "Source is out of range, Try again!")
+            continue
+
+        dst = safe_int_input(f"🫳   Destination (0-{NUMBER_OF_JARS-1}): ")
+        if dst is None:
+            showResult(WARN, "Invalid Destination format, Try again!")
+            continue
         if(not (dst>=0 and dst<NUMBER_OF_JARS)):
-            showResult(WARN, "Wrong Destination Input, Exiting...")
-            break
+            showResult(WARN, "Destination is out of range, Try again!")
+            continue
 
         if(src==dst):
             showResult(WARN, "You cannot choose same source and destination")
+            continue
 
         consColorRange = consecutiveColorRange(activeLevelJars[src], JAR_CAPACITY)
         if(consColorRange <= 0):
             showResult(INFO, "Source Jar is empty, Nothing to pour!")
         else:
-            num_of_pours += 1
+            poured = False
             for _ in range(consColorRange):
                 if(not pourSingleSlot(activeLevelJars[src], activeLevelJars[dst], JAR_CAPACITY)):
                     break
+                poured = True
+            if(poured):
+                num_of_pours += 1
             if(validateLevel(activeLevelJars)):
                 end_time = time.time()
                 showLevelState(activeLevelJars, start_time, end_time)
@@ -341,18 +408,28 @@ def main(start_time):
                     print(f"🏆 Final Score : {lvl_score}")
                 print("🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉")
                 increaseLevel()
-                return True
+                lvl = getCurrentLevelDict()[0]
+                if lvl is None:
+                    print(" 🥳  Congratulations, Game completed!  🥳 ")
+                    showStats()
+                    sys.exit()
+                return
 
         showLevelState(activeLevelJars, start_time, time.time())
 
 
 def userChoice() -> int:
+    lvl = getCurrentLevelDict()[0]
     print("========== Options =========")
     print("0. Exit Game")
-    print(f"1. Play ({lvl['code'] if (lvl := getCurrentLevel()) else 'Max Level Reached'})")
+    if lvl is None:
+        print("1. Play (Max Level Reached)")
+    else:
+        print(f"1. Play ({lvl['code']})")
     print("2. Reset Game")
     print("3. Statistics")
-    userChoice = int(input(f"Enter your choice: "))
+
+    userChoice = int(input("Enter your choice: "))
     print("================================")
     return userChoice
 
