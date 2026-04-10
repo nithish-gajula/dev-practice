@@ -2,6 +2,7 @@ import json
 import levels
 import sys
 import os
+import time
 
 
 SUCCESS = 3
@@ -50,6 +51,7 @@ def resetGame():
             data[code]['last_score'] = 0
             data[code]['highest_score'] = 0
             data[code]['stars'] = 0
+            data[code]['time_taken'] = ""
 
         f.seek(0) 
         json.dump(data, f, indent=4)
@@ -195,56 +197,73 @@ def showJars(level):
         print()
 
 
-def showLevelState(level):
-    print("========== Level State =========")
+def showLevelState(level, start_time, end_time):
+    time_string = calculateTime(start_time, end_time)[1]
+    title = f" Time: {time_string} "
+    print(f"{title:=^40}")
     showJars(level)
-    print("================================")
+    print('='*40)
 
 def showStats():
     levels_list = levels.levels
     with open('database.json', 'r') as f:
         data = json.load(f)
         
-        print(f"{'Levels':<10} | {'Last Score':^12} | {'High Score':^12} | {'Stars':^8}")
-        print("" + "-" * 50)
+        print(f"{'Levels':<10} | {'Score (last)':^12} | {'High Score':^12} | {'Time (last)':^12} | {'Stars (best)':^12}")
+        print("-" * 65)
         
         for lvl in levels_list:
             code = lvl['code']
             lScore = data[code]['last_score']
             hScore = data[code]['highest_score']
             stars = data[code]['stars']
+            time_taken = data[code]['time_taken']
             star_symbol = "⭐"
             
             if hScore == 0:
                 break
                 
-            print(f"{code:<10} | {lScore:^12} | {hScore:^12} | {star_symbol*stars:^5}")
+            print(f"{code:<10} | {lScore:^12} | {hScore:^12} | {time_taken:^12} | {star_symbol*stars:^8}")
 
-def calculateStats(moves, activeLevel, activeLevelCode):
+
+def calculateTime(start, end) -> tuple:
+    time_taken = round(end - start, 2)
+    
+    mins, secs = divmod(int(time_taken), 60)
+    
+    return time_taken, f"{mins}m {secs}s"
+
+def calculateStats(moves, activeLevel, activeLevelCode, time_taken, time_string):
     level_score = 0
     moves_score = (activeLevel['max_moves'] - moves) * 100
     sorted_colors_score = activeLevel['colors'] * 50
     stars_gained = 0
+    time_taken = time_taken * 2.5
 
     if moves <= activeLevel['best_moves'] + 1:
-        print("🥇: ⭐⭐⭐ Excellent!")
+        print("🥇 ⭐⭐⭐ Excellent!")
         stars_gained = 3
     elif moves <= (activeLevel['best_moves'] + activeLevel['max_moves']) // 2:
-        print("🥈: ⭐⭐ Great!")
+        print("🥈 ⭐⭐ Great!")
         stars_gained = 2
     else:
-        print("🥉: ⭐ Good")
+        print("🥉 ⭐ Good")
         stars_gained = 1
 
+    print("⏳ Time taken  :", time_string)
     print("🔄 moves_score :", moves_score)
     print("🎨 colors_score:", sorted_colors_score)
-    level_score = moves_score + sorted_colors_score
+    level_score = (moves_score + sorted_colors_score) - time_taken
+    level_score = int(level_score)
+    if(level_score < 100):
+        level_score = 100
 
     with open('database.json', 'r+') as f:
         data = json.load(f)
 
         if data[activeLevelCode]["highest_score"] < level_score:
             data[activeLevelCode]["highest_score"] = level_score
+            data[activeLevelCode]["time_taken"] = time_string
             data[activeLevelCode]["last_score"] = level_score
             
             if data[activeLevelCode]["stars"] < stars_gained:
@@ -257,6 +276,7 @@ def calculateStats(moves, activeLevel, activeLevelCode):
             return (level_score, True)
         else:
             data[activeLevelCode]["last_score"] = level_score
+            data[activeLevelCode]["time_taken"] = time_string
             if data[activeLevelCode]["stars"] < stars_gained:
                 data[activeLevelCode]["stars"] = stars_gained
             
@@ -267,7 +287,7 @@ def calculateStats(moves, activeLevel, activeLevelCode):
     return (level_score, False)
     
 
-def main():
+def main(start_time):
     activeLevel = getCurrentLevel()
     if(activeLevel==None):
         sys.exit()
@@ -279,7 +299,7 @@ def main():
     level_validation = buildLevel(activeLevelJars)
     if(not level_validation):
         return False
-    showLevelState(activeLevelJars)
+    showLevelState(activeLevelJars, start_time, time.time())
     num_of_pours = 0
     max_moves = activeLevel['max_moves']
     while(1):
@@ -288,13 +308,11 @@ def main():
             return False
 
         print(f"♟️   Moves: {num_of_pours}/{max_moves}")
-        # src = int(input(f"enter source jar number from 0-{NUMBER_OF_JARS-1}: "))
         src = int(input(f"✊  Source (0-{NUMBER_OF_JARS-1}): "))
         if(not (src>=0 and src<NUMBER_OF_JARS)):
             showResult(WARN, "Wrong Source Input, Exiting...")
             break
 
-        # dst = int(input(f"enter destination jar number from 0-{NUMBER_OF_JARS-1}: "))
         dst = int(input(f"🫳   Destination (0-{NUMBER_OF_JARS-1}): "))
         if(not (dst>=0 and dst<NUMBER_OF_JARS)):
             showResult(WARN, "Wrong Destination Input, Exiting...")
@@ -302,12 +320,6 @@ def main():
 
         if(src==dst):
             showResult(WARN, "You cannot choose same source and destination")
-            showLevelState(activeLevelJars)
-            if(not validateLevel(activeLevelJars)):
-                print("Failed")
-            else:
-                print("Level completed")
-            break
 
         consColorRange = consecutiveColorRange(activeLevelJars[src], JAR_CAPACITY)
         if(consColorRange <= 0):
@@ -318,9 +330,11 @@ def main():
                 if(not pourSingleSlot(activeLevelJars[src], activeLevelJars[dst], JAR_CAPACITY)):
                     break
             if(validateLevel(activeLevelJars)):
-                showLevelState(activeLevelJars)
+                end_time = time.time()
+                showLevelState(activeLevelJars, start_time, end_time)
                 print("🎊 Level completed 🎊")
-                lvl_score, isHighestScore = calculateStats(num_of_pours, activeLevel, activeLevelCode) 
+                time_taken, time_string = calculateTime(start_time, end_time)
+                lvl_score, isHighestScore = calculateStats(num_of_pours, activeLevel, activeLevelCode, time_taken, time_string) 
                 if(isHighestScore):
                     print(f"🏆 New Highest Score : {lvl_score} 🥳")
                 else:
@@ -329,13 +343,13 @@ def main():
                 increaseLevel()
                 return True
 
-        showLevelState(activeLevelJars)
+        showLevelState(activeLevelJars, start_time, time.time())
 
 
 def userChoice() -> int:
     print("========== Options =========")
     print("0. Exit Game")
-    print("1. Play")
+    print(f"1. Play ({getCurrentLevel()['code']})") 
     print("2. Reset Game")
     print("3. Statistics")
     userChoice = int(input(f"Enter your choice: "))
@@ -353,7 +367,8 @@ if __name__ == "__main__":
                 print("🚪 Exiting game...")
                 sys.exit()
             case 1:
-                main()
+                start_time = time.time()
+                main(start_time)
             case 2:
                 resetGame()
                 sys.exit()
