@@ -349,7 +349,7 @@ def main(start_time):
 def userChoice() -> int:
     print("========== Options =========")
     print("0. Exit Game")
-    print(f"1. Play ({getCurrentLevel()['code']})") 
+    print(f"1. Play ({lvl['code'] if (lvl := getCurrentLevel()) else 'Max Level Reached'})")
     print("2. Reset Game")
     print("3. Statistics")
     userChoice = int(input(f"Enter your choice: "))
